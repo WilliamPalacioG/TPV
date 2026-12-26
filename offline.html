@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cdn.jsdelivr.net; img-src 'self' data:; base-uri 'self'; form-action 'none'; worker-src 'self'">
+<title>SWP · Trabajo sin conexión</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./css/styles.css"><link rel="stylesheet" href="./css/offline.css"><script type="module" src="./js/offline.js"></script></head>
+<body><header><a href="./index.html">Volver al TPV</a><label>Aspecto <select id="theme"><option value="system">Sistema</option><option value="light">Claro</option><option value="dark">Oscuro</option></select></label><button id="lock" type="button">Bloquear datos locales</button></header>
+<main><p class="eyebrow">CONTINUIDAD DEL SERVICIO</p><h1>Trabajo sin conexión</h1><p id="status" role="status" aria-live="polite">Cargando almacenamiento local…</p>
+<p class="notice">Los datos locales son provisionales. Durante el corte, cada equipo conserva su propia cola; cocina, barra y otros equipos la recibirán al sincronizar. Tarjeta y Bizum deben confirmarse por su medio de pago externo.</p>
+<section class="card"><h2>Preparar y verificar este equipo</h2><p>Inicia sesión antes en el TPV. Esta copia contiene datos del bar: utilízala solo en un dispositivo de confianza. La preparación habilita borradores locales, no permisos del servidor.</p>
+<label>Negocio <select id="business"><option value="">Pulsa Verificar sesión</option></select></label>
+<div class="actions"><button id="verify" type="button">Verificar sesión</button><button id="prepare" type="button" disabled>Preparar / actualizar copia</button><button id="sync" type="button" disabled>Sincronizar pendientes</button><button id="export" type="button" disabled>Exportar registro local</button></div>
+<label class="check"><input id="auto" type="checkbox"> Sincronizar automáticamente al recuperar conexión con esta pantalla abierta</label><p id="profile">Sin copia abierta.</p><p id="storage"></p></section>
+<section id="work" hidden><div class="actions"><button id="new" type="button">Nueva comanda local</button><button id="refresh" type="button">Actualizar lista local</button></div><div class="columns"><section class="card"><h2>Borradores y cola</h2><div id="drafts"></div></section><section id="editor" class="card"><h2>Comanda local</h2><p>Selecciona o crea un borrador.</p></section></div></section>
+<noscript>Activa JavaScript para utilizar esta pantalla.</noscript></main><footer>SWP · Los documentos emitidos por la fase actual del TPV siguen siendo DEMO.</footer></body></html>

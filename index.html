@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cdn.jsdelivr.net; img-src 'self' data: blob:; base-uri 'self'; form-action 'none'">
+  <title>SWP TPV · Inicio</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./css/styles.css">
+  <link rel="stylesheet" href="./css/app.css">
+  <link rel="stylesheet" href="./css/devices.css">
+  <link rel="stylesheet" href="./css/settings.css">
+  <link rel="stylesheet" href="./css/catalog.css">
+  <link rel="stylesheet" href="./css/tables.css">
+  <link rel="stylesheet" href="./css/orders.css">
+  <link rel="stylesheet" href="./css/cash.css">
+  <link rel="stylesheet" href="./css/tickets.css">
+  <link rel="stylesheet" href="./css/sales.css">
+  <link rel="stylesheet" href="./css/preparation.css">
+  <link rel="stylesheet" href="./css/users.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <a class="app-skip" href="#main-content">Saltar al contenido</a>
+  <header class="app-header">
+    <a class="swp-brand" href="#inicio" aria-label="Ir al inicio del TPV"><span id="brand-mark" class="swp-brand-mark" aria-hidden="true">S</span><span id="brand-name">SWP</span><small>TPV</small></a>
+    <div class="app-header-actions">
+      <a class="swp-text-link" href="./offline.html">Sin conexión y sincronización</a>
+      <span id="app-network">Comprobando red…</span>
+      <label class="app-theme-label" for="app-theme">Aspecto<select id="app-theme" class="app-theme" disabled><option value="system">Sistema</option><option value="light">Claro</option><option value="dark">Oscuro</option></select></label>
+      <button id="app-logout" class="swp-button swp-button-secondary" type="button" hidden>Salir</button>
+    </div>
+  </header>
+  <main id="main-content" tabindex="-1">
+    <section id="access-gate" class="app-gate" aria-labelledby="gate-title">
+      <div class="app-gate-intro"><p class="swp-eyebrow">TU BAR</p><h1 id="gate-title">Bienvenido.</h1><p id="gate-description">Usa tus credenciales</p><div class="app-gate-footnote"><strong>Ordenador, tablet o móvil.</strong><p>Con un acceso para cada perfil.</p></div></div>
+      <div class="swp-card app-access-card">
+        <p class="swp-eyebrow">ACCESO AL TPV</p><h2 id="access-title">Preparando la conexión</h2>
+        <p id="access-message" class="app-access-message" role="status" aria-live="polite">Cargando… Si este mensaje no cambia, comprueba los archivos y abre index.html con Live Server o GitHub Pages.</p>
+        <form id="login-form" method="post" autocomplete="on" hidden>
+          <fieldset id="login-fields" disabled>
+            <label class="swp-field" for="login-email">Correo electrónico</label><input id="login-email" class="swp-input" type="email" autocomplete="username" autocapitalize="none" inputmode="email" spellcheck="false" required placeholder="Tu correo del TPV">
+            <label class="swp-field" for="login-password">Contraseña</label><input id="login-password" class="swp-input" type="password" autocomplete="current-password" required placeholder="Tu contraseña">
+            <button id="login-submit" class="swp-button swp-button-wide" type="submit">Entrar al TPV</button>
+          </fieldset>
+        </form>
+        <div id="business-selection" hidden><label class="swp-field" for="business-select">Negocio al que quieres entrar</label><select id="business-select" class="swp-input"><option value="">Selecciona un negocio</option></select></div>
+        <button id="gate-retry" class="swp-button swp-button-secondary swp-button-wide" type="button" disabled>Volver a verificar</button>
+        <p id="access-identity" class="app-small" hidden></p>
+        <p class="app-small app-trust">Los accesos y permisos se verifican con Supabase.</p>
+        <noscript><p>Activa JavaScript para utilizar el TPV.</p></noscript>
+      </div>
+    </section>
+    <div id="workspace" class="app-workspace" hidden>
+      <aside class="app-sidebar" aria-label="Panel del negocio">
+        <div class="app-side-business"><p class="swp-eyebrow">TU NEGOCIO</p><h2 id="side-business">—</h2><p id="side-role">—</p></div>
+        <div id="active-business-selection" hidden><label class="swp-field" for="active-business-select">Cambiar de negocio</label><select id="active-business-select" class="swp-input"></select></div>
+        <nav id="app-nav" aria-label="Secciones del TPV"></nav>
+        <div class="app-side-session"><span id="access-badge" class="app-access-badge" role="status">Acceso verificado</span><p id="session-email">—</p><p id="last-verification">—</p><button id="app-refresh" class="swp-button swp-button-secondary swp-button-wide" type="button">Verificar sesión</button></div>
+      </aside>
+      <div id="app-view" class="app-view"></div>
+    </div>
+  </main>
+  <footer class="app-footer">SWP TPV · Derechos reservados.</footer>
+</body>
+</html>

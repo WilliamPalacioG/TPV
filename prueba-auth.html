@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cdn.jsdelivr.net; img-src 'self' data:; base-uri 'self'; form-action 'none'">
+  <title>SWP TPV · Sesión y permisos</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./css/prueba-conexion.css">
+  <link rel="stylesheet" href="./css/prueba-auth.css">
+  <script type="module" src="./js/prueba-auth.js"></script>
+</head>
+<body>
+  <header class="topbar"><a class="brand" href="./prueba-auth.html"><span class="brand-mark" aria-hidden="true">S</span> SWP <span>TPV</span></a><span class="phase">Sesión y permisos</span></header>
+  <main>
+    <div class="intro"><p class="eyebrow">UN ACCESO PARA CADA PERFIL</p><h1>Tu sesión, bajo control.</h1><p class="lead">Comprueba tu negocio y lo que tu cuenta puede hacer en el TPV.</p><p class="read-only">Los botones de esta prueba consultan permisos. No cambian el negocio ni registran ventas.</p></div>
+    <div id="boot-message" class="notice" role="status">Cargando… Abre esta página con el mismo Live Server que utilizaste para la prueba de conexión.</div>
+    <div id="feedback" class="message" role="status" aria-live="polite" hidden></div>
+    <noscript><p class="notice">Activa JavaScript para comprobar la sesión.</p></noscript>
+    <div class="layout">
+      <div class="steps">
+        <section class="card" aria-labelledby="account-heading">
+          <div class="section-title"><span class="step">1</span><h2 id="account-heading">Cuenta del TPV</h2><span id="auth-status" class="badge" data-state="idle">Cargando</span></div>
+          <p>La sesión que ya abriste puede recuperarse automáticamente en este navegador.</p>
+          <form id="auth-form" method="post" autocomplete="on">
+            <fieldset id="auth-fields" disabled>
+              <label for="auth-email">Correo electrónico</label><input id="auth-email" type="email" autocomplete="username" autocapitalize="none" inputmode="email" spellcheck="false" required placeholder="Tu correo de administrador">
+              <label for="auth-password">Contraseña</label><input id="auth-password" type="password" autocomplete="current-password" required placeholder="Tu contraseña">
+              <button id="auth-login" class="button primary" type="submit">Iniciar sesión</button>
+            </fieldset>
+          </form>
+          <div class="account-actions"><span id="auth-identity">Sin cuenta verificada</span><button id="auth-logout" class="text-button" type="button" disabled>Salir de este equipo</button></div>
+        </section>
+        <section class="card" aria-labelledby="verification-heading">
+          <div class="section-title"><span class="step">2</span><h2 id="verification-heading">Verificación de acceso</h2></div>
+          <p>Los permisos se vuelven a consultar al recuperar conexión, regresar a la pestaña y cada minuto mientras está visible.</p>
+          <p id="last-checked" class="project-host">Todavía sin verificar</p>
+          <button id="auth-refresh" class="button secondary" type="button" disabled>Verificar ahora</button>
+          <p class="hint">Sin conexión se retira el acceso verificado de esta pantalla. La sesión de Supabase se conserva para poder recuperarla al volver a internet.</p>
+        </section>
+      </div>
+      <div class="steps">
+        <section class="card" aria-labelledby="business-heading">
+          <div class="section-title"><span class="step">3</span><h2 id="business-heading">Tu negocio</h2></div>
+          <div id="business-picker" hidden><label for="auth-business">Negocio seleccionado</label><select id="auth-business"><option value="">Selecciona un negocio</option></select></div>
+          <div id="auth-empty" class="empty-state"><span class="empty-icon" aria-hidden="true">✓</span><h3>Esperando verificación</h3><p>El acceso aparecerá cuando el servidor confirme tu cuenta y tu negocio.</p></div>
+          <div id="auth-business-info" hidden>
+            <div id="admin-label" class="verified-label">Acceso verificado</div><h3 id="auth-business-name" class="business-name">—</h3>
+            <dl class="details"><div><dt>Perfil</dt><dd id="auth-role-name">—</dd></div><div><dt>Código</dt><dd id="auth-role-code">—</dd></div><div><dt>Moneda</dt><dd id="auth-currency">—</dd></div><div><dt>Permisos vigentes</dt><dd id="auth-permission-count">—</dd></div></dl>
+          </div>
+        </section>
+        <section id="permission-panel" class="card" aria-labelledby="permission-heading" hidden>
+          <div class="section-title"><span class="step">4</span><h2 id="permission-heading">Permisos de este perfil</h2></div>
+          <ul id="permission-list" class="permission-list"></ul>
+          <button id="check-catalog" class="button secondary" type="button">Comprobar permiso de catálogo</button>
+          <p id="permission-result" class="hint" role="status" aria-live="polite">Esta comprobación no cambia productos ni precios.</p>
+        </section>
+      </div>
+    </div>
+    <footer>SWP TPV · Módulo de autenticación.</footer>
+  </main>
+</body>
+</html>

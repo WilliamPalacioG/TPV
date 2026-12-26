@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'self' data:; base-uri 'self'; form-action 'none'">
+  <title>SWP TPV · Interfaz compartida</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./css/styles.css">
+  <script type="module" src="./js/prueba-ui.js"></script>
+</head>
+<body>
+  <header class="swp-container swp-topbar">
+    <a class="swp-brand" href="./prueba-ui.html"><span class="swp-brand-mark" aria-hidden="true">S</span> SWP <small>TPV</small></a>
+    <div class="swp-topbar-actions"><span id="network">Comprobando red…</span><a class="swp-text-link" href="./prueba-auth.html">Prueba de sesión</a></div>
+  </header>
+  <main class="swp-container swp-page">
+    <p class="swp-eyebrow">LAS PIEZAS DE TU TPV</p>
+    <h1>Una interfaz para trabajar a gusto.</h1>
+    <p class="swp-lead">Ajusta el aspecto y prueba los avisos, las confirmaciones y los importes que compartirán las pantallas de SWP.</p>
+    <p id="boot" class="swp-result" role="status">Cargando interfaz… Abre esta página con Live Server.</p>
+    <noscript><p>Activa JavaScript para probar los componentes.</p></noscript>
+    <fieldset id="test-controls" disabled class="swp-test-controls">
+      <legend class="swp-sr-only">Pruebas de interfaz</legend>
+      <div class="swp-grid">
+        <div class="swp-stack">
+          <section class="swp-card" aria-labelledby="appearance-heading">
+            <div class="swp-card-heading"><span class="swp-step">01</span><h2 id="appearance-heading">A tu manera</h2></div>
+            <p>Verde agua, azul profundo y botones amplios. Elige el modo que te resulte más cómodo en este equipo.</p>
+            <fieldset class="swp-theme-options"><legend>Aspecto de la pantalla</legend>
+              <label><input type="radio" name="theme" value="light"> Claro</label>
+              <label><input type="radio" name="theme" value="dark"> Oscuro</label>
+              <label><input type="radio" name="theme" value="system"> Sistema</label>
+            </fieldset>
+            <p id="theme-result" class="swp-result" role="status"></p>
+            <p class="swp-hint">La preferencia se recuerda en este navegador si permite almacenamiento. «Sistema» sigue el aspecto del dispositivo.</p>
+          </section>
+          <section class="swp-card" aria-labelledby="notices-heading">
+            <div class="swp-card-heading"><span class="swp-step">02</span><h2 id="notices-heading">Un aviso cuando hace falta</h2></div>
+            <p>Prueba los mensajes que usarán las pantallas. Los de atención y error permanecen hasta que los cierres.</p>
+            <div class="swp-actions">
+              <button type="button" class="swp-button" data-notice="success">Correcto</button>
+              <button type="button" class="swp-button swp-button-secondary" data-notice="info">Información</button>
+              <button type="button" class="swp-button swp-button-secondary" data-notice="warning">Atención</button>
+              <button type="button" class="swp-button swp-button-secondary" data-notice="error">Error</button>
+            </div>
+            <p class="swp-hint">Los avisos temporales pausan su cierre cuando los señalas o los enfocas con el teclado.</p>
+          </section>
+          <section class="swp-card" aria-labelledby="confirm-heading">
+            <div class="swp-card-heading"><span class="swp-step">03</span><h2 id="confirm-heading">Confirmar sin prisas</h2></div>
+            <p>La confirmación empieza en «Cancelar» para evitar aceptar una acción por accidente.</p>
+            <button type="button" id="test-confirm" class="swp-button swp-button-secondary swp-button-wide">Abrir confirmación de prueba</button>
+            <p id="confirm-result" class="swp-result" role="status">Aún no has respondido a la confirmación.</p>
+          </section>
+        </div>
+        <div class="swp-stack">
+          <section class="swp-card" aria-labelledby="money-heading">
+            <div class="swp-card-heading"><span class="swp-step">04</span><h2 id="money-heading">Importes bien presentados</h2></div>
+            <p>Escribe un precio con coma o punto decimal. Internamente se convierte a céntimos enteros.</p>
+            <label class="swp-field" for="money-input">Importe de prueba en euros</label>
+            <div class="swp-input-row"><input id="money-input" class="swp-input" type="text" inputmode="decimal" value="12,50" maxlength="13" aria-describedby="money-hint"><button id="test-money" type="button" class="swp-button">Formatear</button></div>
+            <p id="money-hint" class="swp-hint">Ejemplo: 12,50 o 12.50. Sin separadores de millares ni símbolo €.</p>
+            <dl class="swp-details"><div><dt>Importe presentado</dt><dd id="money-result">—</dd></div><div><dt>Céntimos enteros</dt><dd id="cents-result">—</dd></div><div><dt>Zona horaria de la prueba</dt><dd>Europe/Madrid</dd></div><div><dt>Fecha al abrir esta página</dt><dd id="date-result">—</dd></div></dl>
+            <p class="swp-hint">Solo formatea el importe. El cálculo de IVA, descuentos y cobros llegará con sus módulos.</p>
+          </section>
+          <section class="swp-card" aria-labelledby="task-heading">
+            <div class="swp-card-heading"><span class="swp-step">05</span><h2 id="task-heading">Una pulsación, una tarea</h2></div>
+            <p>El botón se bloquea mientras termina una tarea de ejemplo y recupera su estado al finalizar.</p>
+            <button id="test-busy" type="button" class="swp-button swp-button-secondary swp-button-wide">Probar tarea de ejemplo</button>
+            <p id="task-result" class="swp-result" role="status">Tareas de ejemplo terminadas: 0</p>
+          </section>
+          <section class="swp-card" aria-labelledby="scope-heading">
+            <div class="swp-card-heading"><span class="swp-step">✓</span><h2 id="scope-heading">Preparado para las próximas pantallas</h2></div>
+            <p>Estos componentes se reutilizarán en mesas, comandas, catálogo y configuración.</p>
+            <p class="swp-hint">Esta prueba no abre sesiones ni realiza peticiones a Supabase. «Red disponible» indica lo que detecta el navegador; no confirma datos sincronizados.</p>
+          </section>
+        </div>
+      </div>
+    </fieldset>
+    <footer class="swp-footer">SWP TPV · Prueba de interfaz · No registra ventas ni modifica datos del negocio.</footer>
+  </main>
+</body>
+</html>
