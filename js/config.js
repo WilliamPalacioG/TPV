@@ -1,6 +1,6 @@
 export const SUPABASE_CONFIG = Object.freeze({
-    url: 'https://pgizgjxvcgwwrfvgawoe.supabase.co',
-    publishableKey: 'sb_publishable_YTJBPO0AaOs0-ZSBiQp_Cw_buj9NYKn',
+    url: "https://pgizgjxvcgwwrfvgawoe.supabase.co",
+    publishableKey: "sb_publishable_YTJBPO0AaOs0-ZSBiQp_Cw_buj9NYKn",
 });
 
 export function getSupabaseConfig(config = SUPABASE_CONFIG) {
