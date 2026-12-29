@@ -1,11 +1,7 @@
--- SWP TPV — 005_users_roles.sql. Ejecutar ENTERO como postgres tras 004.
--- No crea cuentas Auth, no cambia asignaciones ni añade permisos al personal.
--- Cambios de acceso restringidos a administradores; protección de acceso propio.
 begin;
 set local lock_timeout='10s';
 set local statement_timeout='120s';
-do $precheck$
-begin
+do $precheck$begin
   if current_user<>'postgres' then raise exception 'Ejecuta este archivo como postgres.';end if;
   if to_regclass('public.tpv_schema_migrations') is null then raise exception 'Primero ejecuta 001 a 004.';end if;
   if not exists(select 1 from public.tpv_schema_migrations where version='004') then raise exception 'Falta la migración 004.';end if;
@@ -13,8 +9,7 @@ begin
 end;$precheck$;
 
 create function tpv_private.require_access_admin(p_business uuid)
-returns uuid language plpgsql set search_path='' as $fn$
-declare v_role uuid;
+returns uuid language plpgsql set search_path='' as $fn$declare v_role uuid;
 begin
   if auth.uid() is null then raise exception using errcode='42501',message='Inicia sesión con un administrador.';end if;
   select r.id into v_role from public.tpv_members m
@@ -29,8 +24,7 @@ end;$fn$;
 revoke all on function tpv_private.require_access_admin(uuid) from public,anon,authenticated;
 
 create or replace function tpv_private.ensure_admin(p_business uuid)
-returns void language plpgsql set search_path='' as $fn$
-begin
+returns void language plpgsql set search_path='' as $fn$begin
   if not exists(select 1 from public.tpv_members m join public.tpv_roles r on r.business_id=m.business_id and r.id=m.role_id
     where m.business_id=p_business and m.active and r.active
       and not exists(select 1 from unnest(array['business.read','users.read','settings.manage','users.manage','roles.manage']) as needed(code)
@@ -40,15 +34,10 @@ begin
 end;$fn$;
 revoke all on function tpv_private.ensure_admin(uuid) from public,anon,authenticated;
 
--- Se aplica también a llamadas directas al RPC existente. No sustituye sus
--- versiones, transacciones, auditoría ni recibos idempotentes. Se ejecuta tras
--- la búsqueda del recibo: reintentar una operación confirmada no la repite.
 create function tpv_private.guard_access_changes()
-returns trigger language plpgsql set search_path='' as $fn$
-declare v_business uuid;v_actor_role uuid;v_target uuid;v_role public.tpv_roles%rowtype;
+returns trigger language plpgsql set search_path='' as $fn$declare v_business uuid;v_actor_role uuid;v_target uuid;v_role public.tpv_roles%rowtype;
 begin
-  -- SQL Editor y tareas de administración de Auth no se autentican como personal.
-  -- No se conceden escrituras directas a anon/authenticated ni se altera RLS.
+
   if auth.uid() is null then
     if tg_op='DELETE' then return old;else return new;end if;
   end if;
@@ -63,8 +52,7 @@ begin
       if old.user_id=auth.uid() then raise exception using errcode='22023',message='No puedes eliminar tu propio acceso.';end if;
     elsif new.user_id=auth.uid() then
       if tg_op='INSERT' then
-        -- ON CONFLICT de member.assign pasa primero por INSERT: comparar con el
-        -- miembro existente, sin tratar una actualización legítima como un alta.
+
         if exists(select 1 from public.tpv_members m where m.business_id=v_business and m.user_id=auth.uid()
           and (m.role_id is distinct from new.role_id or m.active is distinct from new.active)) then
           raise exception using errcode='22023',message='Otro administrador debe cambiar tu rol o desactivar tu acceso.';
@@ -94,8 +82,7 @@ create trigger tpv_access_guard before insert or update or delete on public.tpv_
 create trigger tpv_access_guard before insert or update or delete on public.tpv_role_permissions for each row execute function tpv_private.guard_access_changes();
 
 create function public.tpv_get_access_admin_state(p_business_id uuid)
-returns jsonb language plpgsql security definer set search_path='' as $fn$
-declare v_role uuid;
+returns jsonb language plpgsql security definer set search_path='' as $fn$declare v_role uuid;
 begin
   v_role:=tpv_private.require_access_admin(p_business_id);
   return jsonb_build_object('api_version',1,'business_id',p_business_id,'actor_id',auth.uid(),'actor_role_id',v_role);
@@ -103,11 +90,8 @@ end;$fn$;
 revoke all on function public.tpv_get_access_admin_state(uuid) from public,anon,authenticated;
 grant execute on function public.tpv_get_access_admin_state(uuid) to authenticated;
 
--- Vincular contra la versión de rol revisada evita asignar permisos que otro
--- administrador haya cambiado mientras estaba abierto el formulario.
 create or replace function tpv_private.manage_access(p_business uuid,p_command text,p_payload jsonb)
-returns jsonb language plpgsql set search_path = '' as $fn$
-declare v_member public.tpv_members%rowtype; v_id uuid; v_new jsonb; v_old jsonb; v_permissions jsonb; v_role_version bigint;
+returns jsonb language plpgsql set search_path = '' as $fn$declare v_member public.tpv_members%rowtype; v_id uuid; v_new jsonb; v_old jsonb; v_permissions jsonb; v_role_version bigint;
 begin
   if p_command='member.assign' then
     perform tpv_private.check_keys(p_payload,array['user_id','role_id','display_name','active','expected_version','role_version']);
@@ -116,7 +100,7 @@ begin
     v_old := case when found then to_jsonb(v_member) else null end;
     if v_old is not null then perform tpv_private.check_version(v_member.version,p_payload->>'expected_version');
     elsif p_payload ? 'expected_version' then raise exception 'El miembro no existe.'; end if;
-    -- El usuario debe existir previamente en Supabase Auth. Nunca se crean contraseñas aquí.
+    
     select version into v_role_version from public.tpv_roles where business_id=p_business and id=(p_payload->>'role_id')::uuid and active;
     if not found then
       raise exception 'Rol inexistente, de otro negocio o inactivo.';
@@ -152,9 +136,7 @@ $fn$;
 
 revoke all on function tpv_private.manage_access(uuid,text,jsonb) from public,anon,authenticated;
 
--- Verificar acceso administrativo funcional sin modificar los datos existentes.
-do $verify$
-declare v_business uuid;
+do $verify$declare v_business uuid;
 begin
   for v_business in select b.id from public.tpv_businesses b where b.active
     and exists(select 1 from public.tpv_members m where m.business_id=b.id)

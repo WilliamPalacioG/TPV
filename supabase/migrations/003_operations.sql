@@ -1,25 +1,8 @@
--- INICIO DEL ARCHIVO COMPLETO — SWP TPV — 003_operations.sql
--- Ejecutar ENTERO como postgres, después de 001 y 002. Instalación única.
--- Conserva las 27 tablas y las 26 políticas. Añade versión a equipos y cajas.
--- Permite saldos netos negativos en arqueos de tarjeta/Bizum por devoluciones.
--- No crea negocio, usuarios ni ventas de ejemplo: se inicializarán con seed.sql.
--- Todos los cambios pasan por tpv_execute. No abrir escrituras directas por RLS.
--- Dinero en CÉNTIMOS enteros; cantidades positivas con hasta 3 decimales.
--- Documentos: SOLO PRUEBAS, marcados SIN VALIDEZ FISCAL. Sin conexión AEAT,
--- registros fiscales reglamentarios ni declaración responsable del productor.
--- No cambiar este aviso por un supuesto modo producción: falta el módulo fiscal.
--- Generación visual/PDF y cola offline del navegador se añadirán en JavaScript.
--- El stock se descuenta al cobrar; no se reserva al añadir la comanda.
--- Tras el primer cobro se congela la composición/descuento de esa comanda.
--- Las devoluciones no reabren cantidades ya cobradas de la comanda original.
--- Los importes de pagos divididos deben sumar exactamente el total calculado.
-
 begin;
 set local lock_timeout = '10s';
 set local statement_timeout = '120s';
 
-do $tpv_precheck$
-begin
+do $tpv_precheck$begin
   if current_user <> 'postgres' then raise exception 'Selecciona el rol postgres en SQL Editor.'; end if;
   if to_regclass('public.tpv_schema_migrations') is null then raise exception 'Primero ejecuta 001 y 002.'; end if;
   if not exists (select 1 from public.tpv_schema_migrations where version = '002') then
@@ -37,8 +20,7 @@ alter table public.tpv_devices
 alter table public.tpv_cash_registers
   add column version bigint not null default 1 check (version > 0),
   add column updated_at timestamptz not null default now();
--- Un reembolso de una venta anterior puede dar un neto electrónico negativo.
--- El efectivo contado mantiene su restricción >= 0. No se elimina ningún dato.
+
 alter table public.tpv_cash_sessions
   drop constraint tpv_cash_sessions_counted_card_cents_check,
   drop constraint tpv_cash_sessions_counted_bizum_cents_check;
@@ -47,10 +29,8 @@ create trigger tpv_set_version before update on public.tpv_devices
 create trigger tpv_set_version before update on public.tpv_cash_registers
   for each row execute function public.tpv_touch_version();
 
--- Auxiliares privados: permisos, tipos y control de concurrencia optimista.
 create function tpv_private.require_permission(p_business uuid, p_permission text)
-returns void language plpgsql set search_path = '' as $fn$
-begin
+returns void language plpgsql set search_path = '' as $fn$begin
   if auth.uid() is null or not tpv_private.has_permission(p_business, p_permission) then
     raise exception using errcode = '42501', message = 'No tienes permiso para esta operación.';
   end if;
@@ -58,8 +38,7 @@ end;
 $fn$;
 
 create function tpv_private.check_keys(p_data jsonb, p_keys text[])
-returns void language plpgsql set search_path = '' as $fn$
-declare v_key text;
+returns void language plpgsql set search_path = '' as $fn$declare v_key text;
 begin
   if p_data is null or jsonb_typeof(p_data) <> 'object' then
     raise exception using errcode = '22023', message = 'Se esperaba un objeto JSON.';
@@ -73,8 +52,7 @@ end;
 $fn$;
 
 create function tpv_private.cents(p_value text, p_signed boolean default false)
-returns bigint language plpgsql immutable set search_path = '' as $fn$
-declare v numeric;
+returns bigint language plpgsql immutable set search_path = '' as $fn$declare v numeric;
 begin
   if p_value is null or p_value !~ '^-?[0-9]{1,12}$' then
     raise exception using errcode = '22023', message = 'El importe debe ser un entero en céntimos (máximo 12 cifras).';
@@ -88,8 +66,7 @@ end;
 $fn$;
 
 create function tpv_private.quantity(p_value text)
-returns numeric language plpgsql immutable set search_path = '' as $fn$
-declare v numeric;
+returns numeric language plpgsql immutable set search_path = '' as $fn$declare v numeric;
 begin
   if p_value is null or p_value !~ '^[0-9]{1,7}(\.[0-9]{1,3})?$' then
     raise exception using errcode = '22023', message = 'Cantidad inválida: usa hasta tres decimales.';
@@ -101,8 +78,7 @@ end;
 $fn$;
 
 create function tpv_private.check_version(p_actual bigint, p_expected text)
-returns void language plpgsql set search_path = '' as $fn$
-begin
+returns void language plpgsql set search_path = '' as $fn$begin
   if p_expected is null or p_expected !~ '^[0-9]{1,18}$' then
     raise exception using errcode = '22023', message = 'Debes enviar expected_version.';
   end if;
@@ -113,8 +89,7 @@ end;
 $fn$;
 
 create function tpv_private.ensure_admin(p_business uuid)
-returns void language plpgsql set search_path = '' as $fn$
-begin
+returns void language plpgsql set search_path = '' as $fn$begin
   if not exists (
     select 1 from public.tpv_members m join public.tpv_roles r
       on r.business_id = m.business_id and r.id = m.role_id
@@ -129,12 +104,8 @@ begin
 end;
 $fn$;
 
--- CRUD de configuración con listas cerradas de tablas y columnas.
--- El cliente nunca puede elegir una tabla SQL ni modificar stock/version/autor.
--- Contrato: {id?, expected_version? (obligatorio al editar), data:{...}}.
 create function tpv_private.save_entity(p_business uuid, p_command text, p_payload jsonb)
-returns jsonb language plpgsql set search_path = '' as $fn$
-declare
+returns jsonb language plpgsql set search_path = '' as $fn$declare
   v_table text; v_allowed text[]; v_data jsonb := p_payload->'data';
   v_id uuid := coalesce((p_payload->>'id')::uuid, gen_random_uuid());
   v_old jsonb; v_new jsonb; v_cols text; v_vals text; v_sets text;
@@ -182,11 +153,8 @@ begin
 end;
 $fn$;
 
--- Cotización determinista. Descuento repartido por diferencia de acumulados.
--- IVA y base de cada línea se redondean en el servidor, con numeric exacto.
 create function tpv_private.order_quote(p_business uuid, p_order uuid)
-returns jsonb language plpgsql stable set search_path = '' as $fn$
-declare v_order public.tpv_orders%rowtype; v_total numeric; v_discount bigint; v_lines jsonb;
+returns jsonb language plpgsql stable set search_path = '' as $fn$declare v_order public.tpv_orders%rowtype; v_total numeric; v_discount bigint; v_lines jsonb;
 begin
   select * into v_order from public.tpv_orders where business_id=p_business and id=p_order;
   if not found then raise exception 'Comanda no encontrada.'; end if;
@@ -234,11 +202,8 @@ begin
 end;
 $fn$;
 
--- Selección parcial por cantidades. Redondear base e IVA independientemente
--- evita céntimos de impuesto negativos al fraccionar una línea muchas veces.
 create function tpv_private.sale_plan(p_quote jsonb, p_selection jsonb)
-returns jsonb language plpgsql set search_path = '' as $fn$
-declare v_line jsonb; v_sel jsonb; v_qty numeric; v_full numeric; v_paid numeric;
+returns jsonb language plpgsql set search_path = '' as $fn$declare v_line jsonb; v_sel jsonb; v_qty numeric; v_full numeric; v_paid numeric;
   v_net bigint; v_tax bigint; v_discount bigint; v_items jsonb := '[]'::jsonb; v_count integer := 0;
 begin
   if p_selection is not null then
@@ -279,8 +244,7 @@ end;
 $fn$;
 
 create function tpv_private.cash_totals(p_business uuid,p_session uuid)
-returns jsonb language plpgsql stable set search_path = '' as $fn$
-declare v_session public.tpv_cash_sessions%rowtype; v_cash bigint; v_card bigint; v_bizum bigint; v_movements bigint;
+returns jsonb language plpgsql stable set search_path = '' as $fn$declare v_session public.tpv_cash_sessions%rowtype; v_cash bigint; v_card bigint; v_bizum bigint; v_movements bigint;
 begin
   select * into v_session from public.tpv_cash_sessions where business_id=p_business and id=p_session;
   if not found then raise exception 'Jornada no encontrada.'; end if;
@@ -297,8 +261,7 @@ end;
 $fn$;
 
 create function tpv_private.record_payments(p_business uuid,p_sale uuid,p_actor uuid,p_payments jsonb,p_total bigint,p_refund boolean)
-returns jsonb language plpgsql set search_path = '' as $fn$
-declare v jsonb; v_amount bigint; v_tip bigint; v_tendered bigint; v_sum numeric := 0;
+returns jsonb language plpgsql set search_path = '' as $fn$declare v jsonb; v_amount bigint; v_tip bigint; v_tendered bigint; v_sum numeric := 0;
   v_enabled text[]; v_rows jsonb := '[]'::jsonb; v_payment public.tpv_payments%rowtype;
 begin
   if p_payments is null or jsonb_typeof(p_payments)<>'array' or jsonb_array_length(p_payments)>20 then
@@ -327,10 +290,8 @@ begin
 end;
 $fn$;
 
--- Emisión técnica exclusivamente DEMO. No hay un interruptor de producción.
 create function tpv_private.issue_test_document(p_business uuid,p_sale uuid,p_type text)
-returns jsonb language plpgsql set search_path = '' as $fn$
-declare v_business public.tpv_businesses%rowtype; v_sale public.tpv_sales%rowtype;
+returns jsonb language plpgsql set search_path = '' as $fn$declare v_business public.tpv_businesses%rowtype; v_sale public.tpv_sales%rowtype;
   v_series public.tpv_document_series%rowtype; v_document public.tpv_documents%rowtype;
   v_code text; v_year integer; v_original uuid; v_content jsonb;
 begin
@@ -367,8 +328,7 @@ end;
 $fn$;
 
 create function tpv_private.manage_access(p_business uuid,p_command text,p_payload jsonb)
-returns jsonb language plpgsql set search_path = '' as $fn$
-declare v_member public.tpv_members%rowtype; v_id uuid; v_new jsonb; v_old jsonb; v_permissions jsonb;
+returns jsonb language plpgsql set search_path = '' as $fn$declare v_member public.tpv_members%rowtype; v_id uuid; v_new jsonb; v_old jsonb; v_permissions jsonb;
 begin
   if p_command='member.assign' then
     perform tpv_private.check_keys(p_payload,array['user_id','role_id','display_name','active','expected_version']);
@@ -377,7 +337,7 @@ begin
     v_old := case when found then to_jsonb(v_member) else null end;
     if v_old is not null then perform tpv_private.check_version(v_member.version,p_payload->>'expected_version');
     elsif p_payload ? 'expected_version' then raise exception 'El miembro no existe.'; end if;
-    -- El usuario debe existir previamente en Supabase Auth. Nunca se crean contraseñas aquí.
+    
     if not exists(select 1 from public.tpv_roles where business_id=p_business and id=(p_payload->>'role_id')::uuid and active) then
       raise exception 'Rol inexistente, de otro negocio o inactivo.';
     end if;
@@ -410,8 +370,7 @@ end;
 $fn$;
 
 create function tpv_private.update_settings(p_business uuid,p_payload jsonb)
-returns jsonb language plpgsql set search_path = '' as $fn$
-declare v_old jsonb; v_new jsonb; v_data jsonb := p_payload->'data'; v_sets text;
+returns jsonb language plpgsql set search_path = '' as $fn$declare v_old jsonb; v_new jsonb; v_data jsonb := p_payload->'data'; v_sets text;
 begin
   perform tpv_private.check_keys(p_payload,array['expected_version','data']);
   perform tpv_private.check_keys(v_data,array['display_name','legal_name','tax_id','address','timezone','locale','logo_path','theme',
@@ -431,10 +390,8 @@ begin
 end;
 $fn$;
 
--- Todas estas rutinas privadas se ejecutan dentro de tpv_execute y su bloqueo.
 create function tpv_private.order_command(p_business uuid,p_actor uuid,p_device uuid,p_command text,p_payload jsonb)
-returns jsonb language plpgsql set search_path = '' as $fn$
-declare v_order public.tpv_orders%rowtype; v_target public.tpv_orders%rowtype;
+returns jsonb language plpgsql set search_path = '' as $fn$declare v_order public.tpv_orders%rowtype; v_target public.tpv_orders%rowtype;
   v_item public.tpv_order_items%rowtype; v_product public.tpv_products%rowtype;
   v_id uuid; v_order_id uuid; v_table uuid; v_tax numeric; v_include boolean; v_old jsonb;
   v_kind text; v_value numeric; v_status text; v_selection jsonb; v_count integer := 0;
@@ -450,7 +407,6 @@ begin
     return jsonb_build_object('id',v_order.id,'order',to_jsonb(v_order));
   end if;
 
-  -- Preparación puede continuar aunque se haya cobrado; nunca sobre anuladas.
   if p_command='preparation.set' then
     perform tpv_private.check_keys(p_payload,array['item_id','expected_version','status']);
     select * into v_item from public.tpv_order_items where business_id=p_business and id=(p_payload->>'item_id')::uuid;
@@ -599,8 +555,7 @@ end;
 $fn$;
 
 create function tpv_private.checkout(p_business uuid,p_actor uuid,p_payload jsonb)
-returns jsonb language plpgsql set search_path = '' as $fn$
-declare v_order public.tpv_orders%rowtype; v_business public.tpv_businesses%rowtype;
+returns jsonb language plpgsql set search_path = '' as $fn$declare v_order public.tpv_orders%rowtype; v_business public.tpv_businesses%rowtype;
   v_session public.tpv_cash_sessions%rowtype; v_sale public.tpv_sales%rowtype;
   v_item public.tpv_sale_items%rowtype; v_product public.tpv_products%rowtype;
   v_quote jsonb; v_plan jsonb; v jsonb; v_payments jsonb; v_document jsonb; v_customer jsonb;
@@ -656,8 +611,7 @@ end;
 $fn$;
 
 create function tpv_private.refund(p_business uuid,p_actor uuid,p_payload jsonb)
-returns jsonb language plpgsql set search_path = '' as $fn$
-declare v_original public.tpv_sales%rowtype; v_sale public.tpv_sales%rowtype;
+returns jsonb language plpgsql set search_path = '' as $fn$declare v_original public.tpv_sales%rowtype; v_sale public.tpv_sales%rowtype;
   v_item public.tpv_sale_items%rowtype; v_new_item public.tpv_sale_items%rowtype;
   v_session public.tpv_cash_sessions%rowtype; v_business public.tpv_businesses%rowtype;
   v_sel jsonb; v_selection jsonb := p_payload->'items'; v_plan jsonb := '[]'::jsonb; v jsonb;
@@ -730,8 +684,7 @@ end;
 $fn$;
 
 create function tpv_private.cash_command(p_business uuid,p_actor uuid,p_command text,p_payload jsonb)
-returns jsonb language plpgsql set search_path = '' as $fn$
-declare v_session public.tpv_cash_sessions%rowtype; v_id uuid; v_amount bigint;
+returns jsonb language plpgsql set search_path = '' as $fn$declare v_session public.tpv_cash_sessions%rowtype; v_id uuid; v_amount bigint;
   v_expected jsonb; v_cash bigint; v_card bigint; v_bizum bigint; v_zone text; v_movement jsonb;
 begin
   if p_command='cash.open' then
@@ -776,8 +729,7 @@ end;
 $fn$;
 
 create function tpv_private.adjust_inventory(p_business uuid,p_actor uuid,p_payload jsonb)
-returns jsonb language plpgsql set search_path = '' as $fn$
-declare v_product public.tpv_products%rowtype; v_delta numeric; v_negative boolean; v_movement jsonb;
+returns jsonb language plpgsql set search_path = '' as $fn$declare v_product public.tpv_products%rowtype; v_delta numeric; v_negative boolean; v_movement jsonb;
 begin
   perform tpv_private.check_keys(p_payload,array['product_id','expected_version','kind','quantity_delta','reason']);
   select * into v_product from public.tpv_products where business_id=p_business and id=(p_payload->>'product_id')::uuid;
@@ -797,16 +749,11 @@ begin
 end;
 $fn$;
 
--- Punto único de escritura. Sin SQL arbitrario ni parámetros de identidad.
--- La misma operation_id y el mismo contenido devuelven el resultado anterior.
--- Una operation_id reutilizada con distinto contenido se rechaza.
--- Bloqueo breve por negocio: serializa comandos de los 10 equipos sin I/O externo.
 create function public.tpv_execute(
   p_operation_id uuid,p_business_id uuid,p_device_id uuid,p_command text,
   p_payload jsonb,p_client_created_at timestamptz default null
 )
-returns jsonb language plpgsql security definer set search_path = '' as $fn$
-declare v_actor uuid := auth.uid(); v_permission text; v_existing public.tpv_sync_operations%rowtype;
+returns jsonb language plpgsql security definer set search_path = '' as $fn$declare v_actor uuid := auth.uid(); v_permission text; v_existing public.tpv_sync_operations%rowtype;
   v_result jsonb; v_response jsonb; v_business uuid;
 begin
   if v_actor is null or p_operation_id is null or p_business_id is null or p_device_id is null then
@@ -874,8 +821,7 @@ revoke all on function public.tpv_execute(uuid,uuid,uuid,text,jsonb,timestamptz)
 grant execute on function public.tpv_execute(uuid,uuid,uuid,text,jsonb,timestamptz) to authenticated;
 
 create function public.tpv_get_order_quote(p_business_id uuid,p_order_id uuid)
-returns jsonb language plpgsql stable security definer set search_path = '' as $fn$
-begin
+returns jsonb language plpgsql stable security definer set search_path = '' as $fn$begin
   perform tpv_private.require_permission(p_business_id,'orders.read');
   return tpv_private.order_quote(p_business_id,p_order_id);
 end;
@@ -884,8 +830,7 @@ revoke all on function public.tpv_get_order_quote(uuid,uuid) from public,anon,au
 grant execute on function public.tpv_get_order_quote(uuid,uuid) to authenticated;
 
 create function public.tpv_get_cash_totals(p_business_id uuid,p_session_id uuid)
-returns jsonb language plpgsql stable security definer set search_path = '' as $fn$
-begin
+returns jsonb language plpgsql stable security definer set search_path = '' as $fn$begin
   perform tpv_private.require_permission(p_business_id,'cash.read');
   return tpv_private.cash_totals(p_business_id,p_session_id);
 end;
@@ -893,15 +838,12 @@ $fn$;
 revoke all on function public.tpv_get_cash_totals(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.tpv_get_cash_totals(uuid,uuid) to authenticated;
 
--- Históricos sin UPDATE/DELETE. Las correcciones son nuevas operaciones.
 create function tpv_private.frozen_history()
-returns trigger language plpgsql set search_path = '' as $fn$
-begin
+returns trigger language plpgsql set search_path = '' as $fn$begin
   raise exception using errcode='55000',message='Histórico protegido: registra una operación compensatoria.';
 end;
 $fn$;
-do $tpv_history_triggers$
-declare v_table text;
+do $tpv_history_triggers$declare v_table text;
 begin
   foreach v_table in array array['tpv_sales','tpv_sale_items','tpv_sale_taxes','tpv_payments',
     'tpv_inventory_movements','tpv_cash_movements','tpv_documents','tpv_sync_operations','tpv_audit_events','tpv_preparation_events'] loop
@@ -911,8 +853,7 @@ end;
 $tpv_history_triggers$;
 
 create function tpv_private.lock_closed_session()
-returns trigger language plpgsql set search_path = '' as $fn$
-begin
+returns trigger language plpgsql set search_path = '' as $fn$begin
   if tg_op='DELETE' or old.closed_at is not null then
     raise exception using errcode='55000',message='No se pueden borrar jornadas ni alterar una jornada cerrada.';
   end if;
@@ -922,10 +863,7 @@ $fn$;
 create trigger tpv_closed_session before update or delete on public.tpv_cash_sessions
   for each row execute function tpv_private.lock_closed_session();
 
--- Solo las tres RPC públicas anteriores son invocables por el navegador.
--- Se preservan las funciones de lectura de 002 usadas por las políticas RLS.
-do $tpv_private_acl$
-declare v_function regprocedure;
+do $tpv_private_acl$declare v_function regprocedure;
 begin
   for v_function in select p.oid::regprocedure from pg_catalog.pg_proc p
     join pg_catalog.pg_namespace n on n.oid=p.pronamespace
@@ -946,8 +884,7 @@ comment on function public.tpv_get_order_quote(uuid,uuid) is
 comment on function public.tpv_get_cash_totals(uuid,uuid) is
   'Arqueo teórico actual. Efectivo incluye fondo, movimientos y propinas. Comparar versión antes de cerrar.';
 
-do $tpv_verify$
-begin
+do $tpv_verify$begin
   if exists(select 1 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid=c.relnamespace
     where n.nspname='public' and c.relkind='r' and left(c.relname,4)='tpv_' and
       (not c.relrowsecurity or has_table_privilege('authenticated',c.oid,'INSERT')
@@ -960,7 +897,6 @@ insert into public.tpv_schema_migrations(version,description)
 values('003','Operaciones atómicas, control de versiones, reintentos, caja, stock y documentos exclusivamente DEMO');
 commit;
 
--- Resultado esperado: 003 | 27 | 27 | 26 | 3 | SOLO PRUEBAS
 select
   (select version from public.tpv_schema_migrations where version='003') as migracion,
   count(*) as tablas_tpv,count(*) filter(where c.relrowsecurity) as tablas_con_rls,
@@ -971,4 +907,3 @@ select
 from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid=c.relnamespace
 where n.nspname='public' and c.relkind='r' and left(c.relname,4)='tpv_';
 
--- FIN DEL ARCHIVO COMPLETO — SWP TPV — 003_operations.sql

@@ -1,18 +1,7 @@
--- SWP TPV | 001_schema.sql | PostgreSQL / Supabase
--- Primera instalación. Ejecutar ENTERO en SQL Editor con el rol postgres.
--- Este archivo crea la estructura; no crea usuarios, productos ni ventas.
--- 002_security.sql añadirá permisos y políticas. 003_operations.sql añadirá
--- cobros atómicos, numeración, stock, auditoría y sincronización idempotente.
--- No es todavía un sistema listo para emitir documentos fiscales reales.
--- Importes: céntimos enteros. Cantidades: numeric(12,3). Fechas: timestamptz.
--- Los UUID pueden generarse en el dispositivo para trabajar sin conexión.
--- No contiene DROP, TRUNCATE ni borrados. No ejecutar dos veces.
-
 begin;
 set local lock_timeout = '10s';
 set local statement_timeout = '120s';
 
--- Registro propio del proyecto: NO sustituye el historial de Supabase CLI.
 create table public.tpv_schema_migrations (
   version text primary key,
   description text not null,
@@ -46,7 +35,6 @@ create table public.tpv_businesses (
   updated_at timestamptz not null default now()
 );
 
--- Roles ampliables: los códigos iniciales se insertarán en seed.sql.
 create table public.tpv_roles (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.tpv_businesses(id),
@@ -73,7 +61,6 @@ create table public.tpv_role_permissions (
   foreign key (business_id, role_id) references public.tpv_roles(business_id, id)
 );
 
--- La contraseña pertenece a Supabase Auth; nunca se guarda en estas tablas.
 create table public.tpv_members (
   business_id uuid not null references public.tpv_businesses(id),
   user_id uuid not null references auth.users(id),
@@ -124,8 +111,6 @@ create table public.tpv_categories (
   unique (business_id, id), unique (business_id, name)
 );
 
--- Una variante vendible (caña/doble/botella) es otro producto con parent_product_id.
--- El precio unitario sigue prices_include_tax; las ventas guardan su propia copia.
 create table public.tpv_products (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.tpv_businesses(id),
@@ -171,7 +156,6 @@ create table public.tpv_zones (
   unique (business_id, id), unique (business_id, name)
 );
 
--- Ocupación/cuenta pedida se derivan de la comanda abierta para evitar dos estados.
 create table public.tpv_tables (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.tpv_businesses(id),
@@ -278,7 +262,6 @@ create table public.tpv_cash_registers (
   unique (business_id, id), unique (business_id, name)
 );
 
--- Jornada explícita: un cierre puede producirse después de medianoche.
 create table public.tpv_cash_sessions (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.tpv_businesses(id),
@@ -316,8 +299,6 @@ create unique index tpv_cash_sessions_one_open_idx on public.tpv_cash_sessions(b
   where closed_at is null;
 create index tpv_cash_sessions_date_idx on public.tpv_cash_sessions(business_id, business_date);
 
--- Una comanda admite varias ventas para dividir la cuenta.
--- kind=refund registra una devolución positiva y enlaza su venta original.
 create table public.tpv_sales (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.tpv_businesses(id),
@@ -348,8 +329,6 @@ create index tpv_sales_date_idx on public.tpv_sales(business_id, created_at);
 create index tpv_sales_session_idx on public.tpv_sales(business_id, cash_session_id);
 create index tpv_sales_original_idx on public.tpv_sales(business_id, original_sale_id);
 
--- Copias históricas: cambiar el catálogo no cambia una venta anterior.
--- order_id en la FK impide facturar una línea de otra comanda.
 create table public.tpv_sale_items (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.tpv_businesses(id),
@@ -393,7 +372,6 @@ create table public.tpv_sale_taxes (
   foreign key (business_id, sale_id) references public.tpv_sales(business_id, id)
 );
 
--- El importe aplicado no incluye propina ni cambio. El sentido lo indica kind.
 create table public.tpv_payments (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.tpv_businesses(id),
@@ -418,7 +396,6 @@ create table public.tpv_payments (
 );
 create index tpv_payments_sale_idx on public.tpv_payments(business_id, sale_id);
 
--- Solo movimientos ajenos a ventas. Ventas/devoluciones se obtienen de payments.
 create table public.tpv_cash_movements (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.tpv_businesses(id),
@@ -453,8 +430,6 @@ create table public.tpv_inventory_movements (
 );
 create index tpv_inventory_product_idx on public.tpv_inventory_movements(business_id, product_id, created_at);
 
--- El contador se incrementará con bloqueo dentro de la transacción de emisión.
--- Nunca usar MAX(number)+1 en el navegador.
 create table public.tpv_document_series (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.tpv_businesses(id),
@@ -492,8 +467,6 @@ create table public.tpv_documents (
 create index tpv_documents_issued_idx on public.tpv_documents(business_id, issued_at);
 create index tpv_documents_original_idx on public.tpv_documents(business_id, original_document_id);
 
--- Registro de comandos aceptados en servidor, no cola pública de escritura.
--- 003 insertará clave+resultado dentro de la misma transacción del comando.
 create table public.tpv_sync_operations (
   id uuid primary key,
   business_id uuid not null references public.tpv_businesses(id),
@@ -532,11 +505,8 @@ create table public.tpv_audit_events (
 create index tpv_audit_events_date_idx on public.tpv_audit_events(business_id, created_at);
 create index tpv_audit_events_entity_idx on public.tpv_audit_events(business_id, entity_type, entity_id);
 
--- Versión y hora asignadas por servidor. La comprobación de expected_version
--- se hará en las funciones RPC; este trigger por sí solo no resuelve conflictos.
 create function public.tpv_touch_version()
-returns trigger language plpgsql set search_path = '' as $$
-begin
+returns trigger language plpgsql set search_path = '' as $$begin
   new.updated_at := clock_timestamp();
   new.version := old.version + 1;
   return new;
@@ -544,8 +514,7 @@ end;
 $$;
 revoke all on function public.tpv_touch_version() from public, anon, authenticated;
 
-do $$
-declare
+do $$declare
   table_name text;
 begin
   foreach table_name in array array[
@@ -557,11 +526,7 @@ begin
 end;
 $$;
 
--- Seguridad desde el primer archivo: denegación por defecto.
--- Solo afecta a tablas TPV creadas aquí. No modifica tablas de otros proyectos.
--- 002 otorgará SELECT y políticas precisas; las escrituras sensibles irán por RPC.
-do $$
-declare
+do $$declare
   table_name text;
 begin
   foreach table_name in array array[
@@ -595,7 +560,6 @@ values ('001', 'Estructura inicial SWP TPV; acceso API bloqueado hasta 002');
 
 commit;
 
--- Resultado esperado: 27 tablas TPV y 27 con RLS activo.
 select count(*) as tablas_tpv,
        count(*) filter (where c.relrowsecurity) as tablas_con_rls
 from pg_catalog.pg_class c

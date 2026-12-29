@@ -1,21 +1,8 @@
--- INICIO DEL ARCHIVO COMPLETO — SWP TPV — 002_security.sql
--- Requisito: 001_schema.sql aplicado. Ejecutar ENTERO en SQL Editor como postgres.
--- Define 30 permisos, plantillas de 3 roles y 26 políticas de lectura.
--- NO crea cuentas, negocios ni ventas. seed.sql inicializará SWP y sus roles.
--- NO permite escrituras directas desde el navegador, tampoco al administrador.
--- 003_operations.sql añadirá las funciones de escritura con autorización,
--- validación, transacciones y auditoría. La aplicación aún no está terminada.
--- El esquema tpv_private NO se debe añadir a los esquemas expuestos de la API.
--- Conserva las 27 tablas y sus datos; añade políticas y ajusta privilegios.
--- No contiene DROP, DELETE ni TRUNCATE como instrucciones de modificación.
--- Instalación única: una segunda ejecución se detiene sin cambiar los datos.
-
 begin;
 set local lock_timeout = '10s';
 set local statement_timeout = '120s';
 
-do $tpv_precheck$
-begin
+do $tpv_precheck$begin
   if current_user <> 'postgres' then
     raise exception 'Ejecuta este archivo con el rol postgres del SQL Editor.';
   end if;
@@ -28,8 +15,7 @@ begin
   if exists (select 1 from public.tpv_schema_migrations where version = '002') then
     raise exception 'La migración 002 ya está aplicada. No hace falta repetirla.';
   end if;
-  -- Una política permisiva anterior podría ampliar el acceso con OR.
-  -- Si alguien añadió políticas manuales, parar para revisarlas, sin borrarlas.
+
   if exists (
     select 1 from pg_catalog.pg_policies
     where schemaname = 'public' and left(tablename, 4) = 'tpv_'
@@ -39,13 +25,10 @@ begin
 end;
 $tpv_precheck$;
 
--- Esquema de funciones auxiliares. Sin tablas, claves ni contraseñas.
--- USAGE permite evaluar las políticas; no lo publica en la API de Supabase.
 create schema tpv_private authorization postgres;
 revoke all on schema tpv_private from public, anon, authenticated;
 grant usage on schema tpv_private to authenticated;
 
--- Catálogo de capacidades de la aplicación. Ampliable por migraciones.
 insert into public.tpv_permissions(code, description) values
   ('business.read',       'Consultar identidad y configuración del negocio'),
   ('settings.manage',     'Cambiar configuración, identidad, logo e impuestos'),
@@ -78,16 +61,10 @@ insert into public.tpv_permissions(code, description) values
   ('audit.read',          'Consultar auditoría y comandos sincronizados del negocio'),
   ('sync.read_own',       'Consultar el resultado de los propios comandos sincronizados');
 
--- Funciones con SECURITY DEFINER para evitar recursión de las políticas de
--- miembros/roles. Son propiedad de postgres y usan nombres cualificados.
--- La identidad SIEMPRE procede de auth.uid(), nunca de un parámetro del cliente.
--- No se confía en user_metadata ni en un rol enviado desde JavaScript.
-
 create function tpv_private.member_businesses()
 returns setof uuid
 language sql stable security definer set search_path = ''
-as $tpv_member_businesses$
-  select m.business_id
+as $tpv_member_businesses$select m.business_id
   from public.tpv_members m
   join public.tpv_roles r on r.business_id = m.business_id and r.id = m.role_id
   join public.tpv_businesses b on b.id = m.business_id
@@ -99,8 +76,7 @@ grant execute on function tpv_private.member_businesses() to authenticated;
 create function tpv_private.allowed_businesses(p_permission text)
 returns setof uuid
 language sql stable security definer set search_path = ''
-as $tpv_allowed_businesses$
-  select m.business_id
+as $tpv_allowed_businesses$select m.business_id
   from public.tpv_members m
   join public.tpv_roles r on r.business_id = m.business_id and r.id = m.role_id
   join public.tpv_businesses b on b.id = m.business_id
@@ -114,8 +90,7 @@ grant execute on function tpv_private.allowed_businesses(text) to authenticated;
 create function tpv_private.current_role_id(p_business_id uuid)
 returns uuid
 language sql stable security definer set search_path = ''
-as $tpv_current_role$
-  select m.role_id
+as $tpv_current_role$select m.role_id
   from public.tpv_members m
   join public.tpv_roles r on r.business_id = m.business_id and r.id = m.role_id
   join public.tpv_businesses b on b.id = m.business_id
@@ -125,12 +100,10 @@ $tpv_current_role$;
 revoke all on function tpv_private.current_role_id(uuid) from public, anon, authenticated;
 grant execute on function tpv_private.current_role_id(uuid) to authenticated;
 
--- Para las futuras RPC de 003. Sin parámetro de usuario ni excepciones por rol.
 create function tpv_private.has_permission(p_business_id uuid, p_permission text)
 returns boolean
 language sql stable security invoker set search_path = ''
-as $tpv_has_permission$
-  select exists (
+as $tpv_has_permission$select exists (
     select 1 from tpv_private.allowed_businesses(p_permission) as a(business_id)
     where a.business_id = p_business_id
   );
@@ -138,14 +111,10 @@ $tpv_has_permission$;
 revoke all on function tpv_private.has_permission(uuid, text) from public, anon, authenticated;
 grant execute on function tpv_private.has_permission(uuid, text) to authenticated;
 
--- Plantillas iniciales. Solo postgres podrá ejecutarlas durante seed.sql.
--- Los roles se crean por negocio, sin cuentas ni contraseñas predeterminadas.
--- Si un rol ya existe, NO se restablecen sus permisos: se respetan sus cambios.
 create function tpv_private.initialize_roles(p_business_id uuid)
 returns void
 language plpgsql security definer set search_path = ''
-as $tpv_initialize_roles$
-declare
+as $tpv_initialize_roles$declare
   v_role_id uuid;
   v_template record;
 begin
@@ -181,10 +150,7 @@ end;
 $tpv_initialize_roles$;
 revoke all on function tpv_private.initialize_roles(uuid) from public, anon, authenticated;
 
--- Reinforce RLS y retire permisos de cliente antes de dar acceso SELECT.
--- Solo tablas exactas del TPV. Nunca se conceden TRUNCATE, REFERENCES o TRIGGER.
-do $tpv_grants$
-declare
+do $tpv_grants$declare
   v_table text;
 begin
   foreach v_table in array array[
@@ -205,8 +171,6 @@ begin
 end;
 $tpv_grants$;
 
--- 26 políticas SELECT. Sin políticas ni privilegios de escritura directa.
--- 1. Configuración y catálogo necesarios para operar.
 create policy tpv_read on public.tpv_businesses for select to authenticated
   using (id in (select tpv_private.allowed_businesses('business.read')));
 
@@ -225,7 +189,6 @@ create policy tpv_read on public.tpv_zones for select to authenticated
 create policy tpv_read on public.tpv_tables for select to authenticated
   using (business_id in (select tpv_private.allowed_businesses('layout.read')));
 
--- 2. Identidad propia, administración de miembros y roles.
 create policy tpv_read on public.tpv_members for select to authenticated
   using (
     (user_id = (select auth.uid()) and business_id in (select tpv_private.member_businesses()))
@@ -245,15 +208,12 @@ create policy tpv_read on public.tpv_role_permissions for select to authenticate
     or business_id in (select tpv_private.allowed_businesses('roles.manage'))
   );
 
--- El catálogo global de nombres de permisos no contiene datos de negocios.
--- Solo lo pueden leer miembros activos de al menos un negocio activo.
 create policy tpv_read on public.tpv_permissions for select to authenticated
   using ((select exists (select 1 from tpv_private.member_businesses())));
 
 create policy tpv_read on public.tpv_devices for select to authenticated
   using (business_id in (select tpv_private.allowed_businesses('devices.read')));
 
--- 3. Comandas compartidas y preparación.
 create policy tpv_read on public.tpv_orders for select to authenticated
   using (business_id in (select tpv_private.allowed_businesses('orders.read')));
 
@@ -263,7 +223,6 @@ create policy tpv_read on public.tpv_order_items for select to authenticated
 create policy tpv_read on public.tpv_preparation_events for select to authenticated
   using (business_id in (select tpv_private.allowed_businesses('preparation.read')));
 
--- 4. Ventas y caja. El camarero no tiene estos permisos por defecto.
 create policy tpv_read on public.tpv_sales for select to authenticated
   using (business_id in (select tpv_private.allowed_businesses('sales.read')));
 
@@ -294,7 +253,6 @@ create policy tpv_read on public.tpv_document_series for select to authenticated
 create policy tpv_read on public.tpv_documents for select to authenticated
   using (business_id in (select tpv_private.allowed_businesses('documents.read')));
 
--- 5. Sincronización: cada persona ve sus comandos; auditoría permite ver todos.
 create policy tpv_read on public.tpv_sync_operations for select to authenticated
   using (
     (actor_id = (select auth.uid()) and business_id in (select tpv_private.allowed_businesses('sync.read_own')))
@@ -304,13 +262,10 @@ create policy tpv_read on public.tpv_sync_operations for select to authenticated
 create policy tpv_read on public.tpv_audit_events for select to authenticated
   using (business_id in (select tpv_private.allowed_businesses('audit.read')));
 
--- Única RPC pública de esta migración: devuelve solo el acceso del usuario actual.
--- No acepta un user_id que pudiera usarse para consultar a otra persona.
 create function public.tpv_get_my_access()
 returns jsonb
 language sql stable security definer set search_path = ''
-as $tpv_my_access$
-  select jsonb_build_object(
+as $tpv_my_access$select jsonb_build_object(
     'user_id', (select auth.uid()),
     'businesses', coalesce((
       select jsonb_agg(jsonb_build_object(
@@ -342,9 +297,7 @@ comment on function tpv_private.initialize_roles(uuid) is
 comment on function public.tpv_get_my_access() is
   'Identidad y permisos efectivos del usuario autenticado; no acepta identidad externa.';
 
--- Comprobaciones antes de confirmar: un fallo revierte toda esta migración.
-do $tpv_verify$
-begin
+do $tpv_verify$begin
   if (select count(*) from pg_catalog.pg_policies
       where schemaname = 'public' and left(tablename, 4) = 'tpv_') <> 26 then
     raise exception 'La verificación de políticas no coincide con las 26 esperadas.';
@@ -371,7 +324,6 @@ values ('002', 'RLS por negocio y capacidad; 30 permisos, 26 políticas SELECT y
 
 commit;
 
--- Resultado esperado: 002 | 27 | 27 | 26 | 30
 select
   (select version from public.tpv_schema_migrations where version = '002') as migracion,
   count(*) as tablas_tpv,
@@ -383,4 +335,3 @@ from pg_catalog.pg_class c
 join pg_catalog.pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public' and c.relkind = 'r' and left(c.relname, 4) = 'tpv_';
 
--- FIN DEL ARCHIVO COMPLETO — SWP TPV — 002_security.sql

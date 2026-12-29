@@ -1,11 +1,7 @@
--- SWP TPV · 006 · Sincronización atómica de comandas locales.
--- Ejecutar TODO una sola vez en SQL Editor como postgres, después de 005.
--- Conserva las 27 tablas, RLS, historial y contratos existentes. Documentos DEMO.
 begin;
 set local lock_timeout = '10s';
 set local statement_timeout = '120s';
-do $check$
-begin
+do $check$begin
   if current_user <> 'postgres' then raise exception 'Ejecuta como postgres.'; end if;
   if not exists(select 1 from public.tpv_schema_migrations where version='005') then raise exception 'Falta la migración 005.'; end if;
   if exists(select 1 from public.tpv_schema_migrations where version='006') then raise exception '006 ya está aplicada. No la repitas.'; end if;
@@ -13,8 +9,7 @@ end;
 $check$;
 
 create function tpv_private.offline_access(p_business uuid,p_device uuid)
-returns void language plpgsql set search_path='' as $fn$
-begin
+returns void language plpgsql set search_path='' as $fn$begin
   perform tpv_private.require_permission(p_business,'business.read');
   perform tpv_private.require_permission(p_business,'orders.read');
   perform tpv_private.require_permission(p_business,'orders.write');
@@ -27,8 +22,7 @@ $fn$;
 revoke all on function tpv_private.offline_access(uuid,uuid) from public,anon,authenticated;
 
 create function public.tpv_get_offline_snapshot(p_business_id uuid,p_device_id uuid)
-returns jsonb language plpgsql security definer set search_path='' as $fn$
-declare v_business public.tpv_businesses%rowtype; v_products jsonb; v_tables jsonb; v_orders jsonb; v_cash jsonb;
+returns jsonb language plpgsql security definer set search_path='' as $fn$declare v_business public.tpv_businesses%rowtype; v_products jsonb; v_tables jsonb; v_orders jsonb; v_cash jsonb;
 begin
   perform tpv_private.offline_access(p_business_id,p_device_id);
   select * into v_business from public.tpv_businesses where id=p_business_id and active;
@@ -69,8 +63,7 @@ revoke all on function public.tpv_get_offline_snapshot(uuid,uuid) from public,an
 grant execute on function public.tpv_get_offline_snapshot(uuid,uuid) to authenticated;
 
 create function public.tpv_sync_offline_draft(p_operation_id uuid,p_business_id uuid,p_device_id uuid,p_payload jsonb,p_client_created_at timestamptz)
-returns jsonb language plpgsql security definer set search_path='' as $fn$
-declare v_actor uuid:=auth.uid(); v_existing public.tpv_sync_operations%rowtype;
+returns jsonb language plpgsql security definer set search_path='' as $fn$declare v_actor uuid:=auth.uid(); v_existing public.tpv_sync_operations%rowtype;
   v_business public.tpv_businesses%rowtype; v_order public.tpv_orders%rowtype;
   v_product public.tpv_products%rowtype; v_line jsonb; v_rate numeric; v_response jsonb;
   v_result jsonb; v_quote jsonb; v_payment jsonb; v_new boolean; v_ids jsonb:='[]'::jsonb;
@@ -80,7 +73,7 @@ begin
   select * into v_business from public.tpv_businesses where id=p_business_id and active for update;
   if not found then raise exception using errcode='42501',message='Negocio no disponible.'; end if;
   perform tpv_private.offline_access(p_business_id,p_device_id);
-  -- Recibo antes de comprobar precios/versiones: una respuesta perdida se recupera EXACTAMENTE.
+  
   select * into v_existing from public.tpv_sync_operations where id=p_operation_id;
   if found then
     if v_existing.business_id is distinct from p_business_id or v_existing.actor_id is distinct from v_actor

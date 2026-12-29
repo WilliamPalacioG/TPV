@@ -1,24 +1,11 @@
--- INICIO DEL ARCHIVO COMPLETO — SWP TPV — seed.sql
--- Antes de ejecutar: Authentication > Users > Add user > Create new user.
--- Crea TU usuario con correo y contraseña, activa Auto Confirm User y copia su UID.
--- Pega ese UID en v_admin_uid_text, dentro de las comillas. No pegues contraseñas.
--- Ejecutar TODO en SQL Editor con rol postgres, después de 001, 002, 003 y 004.
--- Este archivo NO escribe en auth.users, auth.identities ni sus contraseñas.
--- Crea SWP, 3 roles, 1 administrador, 1 caja y 4 categorías SIN productos.
--- No presupone IVA, mesas, existencias ni ventas. Tampoco abre una jornada.
--- Repetible con el mismo UID: no duplica ni restaura ajustes/permisos modificados.
--- Si hay datos TPV previos sin registro de este seed, se detiene para revisarlos.
-
 begin;
 set local lock_timeout = '10s';
 set local statement_timeout = '120s';
 
-do $tpv_seed$
-declare
-  -- ÚNICO DATO OBLIGATORIO QUE DEBES CAMBIAR:
-  v_admin_uid_text text := '03ac5fdb-ef5c-418e-80ea-a754cbf68cde';
+do $tpv_seed$declare
+  
+  v_admin_uid_text text := 'PEGA_AQUI_EL_UID_DEL_ADMINISTRADOR';
 
-  -- Opcional: etiqueta del administrador dentro del TPV. Editable después.
   v_admin_name text := 'Administrador';
 
   v_user_id uuid;
@@ -44,7 +31,6 @@ begin
   v_user_id := btrim(v_admin_uid_text)::uuid;
   if coalesce(length(btrim(v_admin_name)),0)=0 then raise exception 'El nombre del administrador no puede estar vacío.'; end if;
 
-  -- Leer únicamente datos de validación; nunca devolver el hash de contraseña.
   select id,email,email_confirmed_at,banned_until,deleted_at,is_anonymous,
     (nullif(encrypted_password,'') is not null) as has_password
   into v_auth from auth.users where id=v_user_id;
@@ -62,7 +48,6 @@ begin
     raise exception 'El acceso inicial usará correo y contraseña. Configura la contraseña desde Supabase Auth antes de continuar.';
   end if;
 
-  -- Serializa la inicialización sin bloquear las tablas operativas del negocio.
   lock table public.tpv_schema_migrations in share row exclusive mode;
   select description into v_description from public.tpv_schema_migrations where version='seed_swp_v1';
   if found then
@@ -86,7 +71,6 @@ begin
     return;
   end if;
 
-  -- No elegir negocios existentes por nombre: el nombre es editable y ambiguo.
   if exists(select 1 from public.tpv_businesses) then
     raise exception 'Ya existe un negocio TPV sin registro de este seed. No se creará ni vinculará otro automáticamente. Revisa los datos existentes.';
   end if;
@@ -113,7 +97,7 @@ begin
 
   v_metadata := jsonb_build_object('seed','swp_initial_v1','business_id',v_business_id,
     'initial_admin_uid',v_user_id,'initial_admin_role_id',v_admin_role_id);
-  -- El ejecutor real es el rol de base de datos postgres, no una sesión del TPV.
+  
   insert into public.tpv_audit_events(business_id,actor_id,action,entity_type,entity_id,after_data,reason)
   values(v_business_id,null,'bootstrap.initialize','business',v_business_id,
     v_metadata || jsonb_build_object('executed_by_db_role',current_user),
@@ -125,10 +109,6 @@ $tpv_seed$;
 
 commit;
 
--- Resumen de comprobación. El UID y el correo son de tu usuario de Supabase Auth.
--- Primera ejecución: SWP | EUR | admin | true | 30 permisos | 3 roles |
--- 1 usuario | 1 caja | 4 categorías | 0 impuestos | 0 productos | 0 mesas | 0 ventas.
--- En repeticiones se muestran los datos ACTUALES, sin restablecer los iniciales.
 with seed_info as (
   select description::jsonb as metadata from public.tpv_schema_migrations where version='seed_swp_v1'
 ), initial_business as (
@@ -153,4 +133,3 @@ join public.tpv_members m on m.business_id=b.id and m.user_id=s.admin_uid
 join public.tpv_roles r on r.business_id=m.business_id and r.id=m.role_id
 join auth.users u on u.id=m.user_id;
 
--- FIN DEL ARCHIVO COMPLETO — SWP TPV — seed.sql
